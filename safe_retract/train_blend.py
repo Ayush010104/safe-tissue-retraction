@@ -1,6 +1,6 @@
 """Blended safety referee (ours): two policies and a critic-gated product-of-experts referee.
 
-Task: TissueRetractCMDP-v6 by default. Training alternates fragile (f = 0.30) and tough (f = 0.63) tissue;
+Task: TissueRetractClearance-v0 by default. Training alternates fragile (f = 0.30) and tough (f = 0.63) tissue;
 testing adds liver (f = 0.47), unseen in training.
 
   task policy    : SAC from demonstrations, sparse task reward (exposure target reached while grasping).
@@ -21,22 +21,22 @@ Usage (paper settings; --gtemp 0.005 is the sharper gate: better on fragile tiss
   python safe_retract/train_blend.py <same flags> --eval_only final --eval_arb 1   # referee on (deployed system)
   python safe_retract/train_blend.py <same flags> --eval_only final --eval_arb 0   # ablation: referee removed
 Outputs: runs/blend/<name>.train.jsonl, .eval.jsonl, checkpoints, and reeval/<name>_final_arb*_f*.json.
-Note: --method lag / peak and other flags are kept from earlier experiments.
+Options not shown above are not used for the reported results.
 """
-from surrol.tasks.tissue_retract_v6 import cap_for
+from surrol.tasks.tissue_retract_clearance import cap_for
 import argparse, json, os, time, sys, pickle
 import numpy as np, torch, torch.nn as nn, torch.nn.functional as Fn, pybullet as p
 import gym, surrol.gym  # noqa
 HERE = os.path.dirname(os.path.abspath(__file__)); REPO = os.path.normpath(os.path.join(HERE, '..'))
 CACHE = os.environ.get('SAFE_RETRACT_CACHE', os.path.join(REPO, 'cache')); os.makedirs(os.path.join(CACHE, 'demos'), exist_ok=True)
 sys.path.insert(0, HERE)
-from metrics import TissueProbe2
-from surrol.tasks.tissue_retract_cmdp import EXPO_IDX
+from metrics import TissueProbe
+from surrol.tasks.tissue_retract_exposure import EXPO_IDX
 
 torch.set_num_threads(1)
 P = argparse.ArgumentParser()
 P.add_argument('--algo', default='ddpg', choices=['ddpg', 'sac'])
-P.add_argument('--env', default='TissueRetractCMDP-v6')
+P.add_argument('--env', default='TissueRetractClearance-v0')
 P.add_argument('--seed', type=int, default=1)
 P.add_argument('--episodes', type=int, default=1000)
 P.add_argument('--demos', type=int, default=150)
@@ -68,8 +68,8 @@ P.add_argument('--gs', type=float, default=0.97)         # discount of the max-B
 P.add_argument('--margin', type=float, default=0.02)     # strain margin below the safe limit
 P.add_argument('--pen', type=float, default=5.0)         # weight of the repair step on infeasible samples
 P.add_argument('--v2', type=int, default=0)              # PEAK v2: warm-up, soft gate, bounded repair
-P.add_argument('--warm', type=int, default=100)          # v2: episodes of task-only learning before the safety gate
-P.add_argument('--temp', type=float, default=0.01)       # v2: soft-gate temperature (strain units)
+P.add_argument('--warm', type=int, default=100)          # PEAK v2: episodes of task-only learning before the safety gate
+P.add_argument('--temp', type=float, default=0.01)       # PEAK v2: soft-gate temperature (strain units)
 P.add_argument('--tag', default='')
 # ---- LEASH: task policy + limit-agnostic safety policy + blending arbiter
 P.add_argument('--kappa', type=float, default=0.5)       # safety policy step size (fraction of the max motion)
@@ -97,7 +97,7 @@ P.add_argument('--eval_n', type=int, default=50)
 A = P.parse_args()
 np.random.seed(A.seed); torch.manual_seed(A.seed)
 env = gym.make(A.env).unwrapped
-probe = TissueProbe2(env)
+probe = TissueProbe(env)
 T, AD = 50, 5
 GAMMA, POLYAK, BATCH, DEMO_BATCH = 0.99, 0.95, 256, 128
 R_LO, R_HI = -1 / (1 - GAMMA), 0.
@@ -306,7 +306,7 @@ class Buf:
                 gg[:2] = E['ag'][np.random.randint(t + 1, T + 1)]; gg[1] = 1.0
             if relabel and np.random.rand() < A.relabel_p:           # hindsight threshold relabeling
                 f2 = np.random.uniform(A.lo, A.hi); gg[GD0] = FS(f2)
-                if GD0 > 2: gg[2] = cap_for(f2)          # v6: best safe clearance follows the relabeled tissue
+                if GD0 > 2: gg[2] = cap_for(f2)          # best safe clearance follows the relabelled tissue
                 cc = cost_f(E['o'][t + 1][EXPO_IDX - 2], f2)          # exact: cost recomputed from logged strain
             o.append(E['o'][t]); ag2.append(E['ag'][t + 1]); g.append(gg); a.append(E['a'][t])
             o2.append(E['o'][t + 1]); c.append(cc); ae.append(E['ae'][t]); m2.append(E['o'][t + 1][EXPO_IDX - 2])

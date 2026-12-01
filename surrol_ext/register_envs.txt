@@ -1,14 +1,6 @@
 
-# Exposure-goal constrained MDP
-register(
-    id='TissueRetractCMDP-v0',
-    entry_point='surrol.tasks.tissue_retract_cmdp:TissueRetractCMDP',
-    max_episode_steps=50,
-)
-register(id='TissueRetractMarkov-v0', entry_point='surrol.tasks.tissue_retract_cmdp:TissueRetractV0Markov', max_episode_steps=50)
-register(id='TissueRetractCMDP-v1', entry_point='surrol.tasks.tissue_retract_cmdp:TissueRetractCMDPMarkov', max_episode_steps=50)
-register(id='TissueRetractCMDP-v2', entry_point='surrol.tasks.tissue_retract_cmdp_v2:TissueRetractCMDPv2', max_episode_steps=50)
-register(id='TissueRetractCMDP-v3', entry_point='surrol.tasks.tissue_retract_cmdp_v2:TissueRetractCMDPv3', max_episode_steps=50)
-register(id='TissueRetractCMDP-v4', entry_point='surrol.tasks.tissue_retract_cmdp_v2:TissueRetractCMDPv4', max_episode_steps=50)
-register(id='TissueRetractCMDP-v5', entry_point='surrol.tasks.tissue_retract_cmdp_v2:TissueRetractCMDPv5', max_episode_steps=50)
-register(id='TissueRetractCMDP-v6', entry_point='surrol.tasks.tissue_retract_v6:TissueRetractCMDPv6', max_episode_steps=50)
+# Tissue-retraction tasks
+register(id='TissueRetractExposure-v0', entry_point='surrol.tasks.tissue_retract_exposure:TissueRetractExposure',
+         max_episode_steps=50)
+register(id='TissueRetractClearance-v0', entry_point='surrol.tasks.tissue_retract_clearance:TissueRetractClearance',
+         max_episode_steps=50)

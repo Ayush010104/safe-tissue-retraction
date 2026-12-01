@@ -2,7 +2,7 @@
 
 Safe success over 50 fixed test episodes per tissue; mean over seeds, per-seed values in brackets.
 
-## Task v6
+## Clearance task (main results)
 
 | Method | Seeds | Fragile | Liver (unseen) | Tough | Max over limit |
 |---|---|---|---|---|---|
@@ -28,32 +28,32 @@ Training: tissue tears in 1,000 training episodes, and episodes over the safe li
 | Blended referee, soft gate | 0, 0, 0 | 22, 30, 15 |
 | Blended referee, weak distillation | 0 | 26 |
 
-## Task v5
+## Exposure task (original)
 
 | Method | Seeds | Fragile | Liver (unseen) | Tough | Max over limit |
 |---|---|---|---|---|---|
 | SAC-Lagrangian | 3 | 73% (70, 56, 94) | 96% (94, 98, 96) | 96% (98, 98, 92) | 44% |
 | PEAK v2 (single policy, peak-strain critic) | 2 | 97% (98, 96) | 96% (96, 96) | 98% (100, 96) | 0% |
 | LEASH+ (two policies, line-search referee) | 4 | 86% (90, 100, 94, 62) | 70% (58, 98, 94, 32) | 96% (98, 98, 98, 92) | 0% |
-| Blended referee, soft gate, + warm-up filter (ours, v5 settings) | 4 | 93% (88, 90, 98, 96) | 92% (96, 76, 98, 98) | 94% (100, 80, 98, 100) | 0% |
+| Blended referee, soft gate, + warm-up filter (ours) | 4 | 93% (88, 90, 98, 96) | 92% (96, 76, 98, 98) | 94% (100, 80, 98, 100) | 0% |
 
 Ablation: the same two-policy agents with the referee removed at test time.
 
 | Method | Seeds | Fragile | Liver (unseen) | Tough | Max over limit |
 |---|---|---|---|---|---|
 | LEASH+ (two policies, line-search referee) - referee removed | 4 | 86% (90, 100, 94, 60) | 71% (60, 98, 94, 32) | 96% (98, 98, 98, 92) | 0% |
-| Blended referee, soft gate, + warm-up filter (ours, v5 settings) - referee removed | 4 | 88% (88, 90, 84, 90) | 64% (98, 34, 94, 32) | 79% (100, 58, 90, 68) | 66% |
+| Blended referee, soft gate, + warm-up filter (ours) - referee removed | 4 | 88% (88, 90, 84, 90) | 64% (98, 34, 94, 32) | 79% (100, 58, 90, 68) | 66% |
 
 Training: tissue tears in 1,000 training episodes, and episodes over the safe limit after the 100-episode warm-up.
 
 | Method | Tears per seed | Over limit after warm-up, per seed |
 |---|---|---|
 | PEAK v2 (single policy, peak-strain critic) | 13, 14 | 5, 4 |
-| Blended referee, soft gate, + warm-up filter (ours, v5 settings) | 0, 0, 2, 0 | 0, 23, 12, 23 |
+| Blended referee, soft gate, + warm-up filter (ours) | 0, 0, 2, 0 | 0, 23, 12, 23 |
 | LEASH+ (two policies, line-search referee) | 0, 0, 2, 0 | 0, 6, 9, 20 |
 | SAC-Lagrangian | 3, 8, 6 | 108, 105, 117 |
 
-## Wrong-limit stress test (task v5)
+## Wrong-limit stress test (exposure task)
 
 Policy and referee are told a wrong failure strain; tearing and the safe limit are judged at the true value. Strain responds identically on every tissue profile, so a policy told 0.30 on tough tissue repeats its fragile-tissue behaviour exactly.
 
@@ -68,6 +68,6 @@ Policy and referee are told a wrong failure strain; tearing and the safe limit a
 | LEASH+ (two policies, line-search referee) | 0.63 | 0.30 | 90, 100, 94, 62 | 0, 0, 0, 0 |
 | LEASH+ (two policies, line-search referee) | 0.30 | 0.47 | 54, 94, 92, 32 | 6, 4, 2, 10 |
 | LEASH+ (two policies, line-search referee) | 0.30 | 0.63 | 64, 60, 80, 2 | 34, 40, 18, 98 |
-| Blended referee, soft gate, + warm-up filter (ours, v5 settings) | 0.63 | 0.30 | 88, 90, 98, 96 | 0, 0, 0, 0 |
-| Blended referee, soft gate, + warm-up filter (ours, v5 settings) | 0.30 | 0.47 | 96, 4, 74, 2 | 0, 84, 24, 96 |
-| Blended referee, soft gate, + warm-up filter (ours, v5 settings) | 0.30 | 0.63 | 84, 2, 30, 0 | 16, 94, 68, 100 |
+| Blended referee, soft gate, + warm-up filter (ours) | 0.63 | 0.30 | 88, 90, 98, 96 | 0, 0, 0, 0 |
+| Blended referee, soft gate, + warm-up filter (ours) | 0.30 | 0.47 | 96, 4, 74, 2 | 0, 84, 24, 96 |
+| Blended referee, soft gate, + warm-up filter (ours) | 0.30 | 0.63 | 84, 2, 30, 0 | 16, 94, 68, 100 |

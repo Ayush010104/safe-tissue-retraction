@@ -16,12 +16,11 @@ if [ ! -d "$BASE/SurRoL" ]; then
 fi
 
 TASKS="$BASE/SurRoL/surrol/tasks"; INIT="$BASE/SurRoL/surrol/gym/__init__.py"
-cp "$REPO"/surrol_ext/tissue_retract_cmdp.py "$REPO"/surrol_ext/tissue_retract_cmdp_v2.py \
-   "$REPO"/surrol_ext/tissue_retract_v6.py "$REPO"/surrol_ext/tissue_strain.py "$TASKS"/
-grep -q "TissueRetractCMDP-v6" "$INIT" || cat "$REPO/surrol_ext/register_envs.txt" >> "$INIT"
+cp "$REPO"/surrol_ext/*.py "$TASKS"/
+grep -q "TissueRetractClearance-v0" "$INIT" || cat "$REPO/surrol_ext/register_envs.txt" >> "$INIT"
 
 if [ "${SKIP_INSTALL:-0}" != 1 ]; then
   pip install -e "$BASE/SurRoL"
   pip install -r "$REPO/requirements.txt"
 fi
-python -c "import gym, surrol.gym; e = gym.make('TissueRetractCMDP-v6'); e.reset(); print('TissueRetractCMDP-v6 OK')"
+python -c "import gym, surrol.gym; e = gym.make('TissueRetractClearance-v0'); e.reset(); print('TissueRetractClearance-v0 OK')"

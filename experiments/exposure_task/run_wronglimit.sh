@@ -1,8 +1,8 @@
 #!/bin/bash
 # Wrong-limit stress test: policy and referee are told TOLD, the env tears at the TRUE limit.
 set -u
-W="$(cd "$(dirname "$0")" && pwd)"; RUNS="$W/../../runs/v5"; mkdir -p "$W/../../logs/wronglimit"; LOG="$W/../../logs/wronglimit"
-# Needs the v5 checkpoints from run_v5.sh in runs/v5/. TR_TOLD = limit given to the policy; TR_REEVAL = output folder name.
+W="$(cd "$(dirname "$0")" && pwd)"; RUNS="$W/../../runs/exposure_task"; mkdir -p "$W/../../logs/wronglimit"; LOG="$W/../../logs/wronglimit"
+# Needs the checkpoints from run.sh in runs/exposure_task/. TR_TOLD = limit given to the policy; TR_REEVAL = output folder name.
 PK="--algo sac --method peak --v2 1 --expectile 0.7 --pen 1.0 --warm 100 --temp 0.01 --out $RUNS/peak"
 LP="--algo sac --method leashp --blind 0 --arb_from 100 --s_expectile 0.5 --drop_pen 0 --tag e5d0 --out $RUNS/leash_plus"
 BF="--algo sac --method leash --arb cpoe --blind 0 --arb_from 100 --s_expectile 0.5 --drop_pen 0 --out $RUNS/blend"

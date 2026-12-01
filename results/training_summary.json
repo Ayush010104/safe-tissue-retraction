@@ -1,5 +1,5 @@
 {
- "v6": {
+ "clearance_task": {
   "peak": {
    "peakv2_sac_s1": {
     "episodes": 1000,
@@ -59,7 +59,7 @@
    }
   }
  },
- "v5": {
+ "exposure_task": {
   "peak": {
    "peakv2_sac_s1": {
     "episodes": 1000,

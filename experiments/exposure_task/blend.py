@@ -1,8 +1,8 @@
 """Blended safety referee: task and safety policies combined as a product of experts.
 
-Task: TissueRetractCMDP-v5 (camera-calibrated exposure). The policy is told the exposure target and the tissue's
+Task: TissueRetractExposure-v0 (camera-calibrated exposure). The policy is told the exposure target and the tissue's
 failure strain f, scaled as (f - 0.47) / 0.17. Training episodes alternate over --train_fail; --eval_only final
-runs 50 fixed test episodes per tissue in --test_fail. Paper settings are in run_v5.sh.
+runs 50 fixed test episodes per tissue in --test_fail. Paper settings are in run.sh.
 
 A strain barrier filter guards exploration until the referee is switched on (--arb_from).
 
@@ -15,13 +15,13 @@ import gym, surrol.gym  # noqa
 HERE = os.path.dirname(os.path.abspath(__file__)); REPO = os.path.normpath(os.path.join(HERE, '..', '..'))
 CACHE = os.environ.get('SAFE_RETRACT_CACHE', os.path.join(REPO, 'cache')); os.makedirs(os.path.join(CACHE, 'demos'), exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, 'safe_retract'))
-from metrics import TissueProbe2
-from surrol.tasks.tissue_retract_cmdp import EXPO_IDX
+from metrics import TissueProbe
+from surrol.tasks.tissue_retract_exposure import EXPO_IDX
 
 torch.set_num_threads(1)
 P = argparse.ArgumentParser()
 P.add_argument('--algo', default='ddpg', choices=['ddpg', 'sac'])
-P.add_argument('--env', default='TissueRetractCMDP-v5')
+P.add_argument('--env', default='TissueRetractExposure-v0')
 P.add_argument('--seed', type=int, default=1)
 P.add_argument('--episodes', type=int, default=1000)
 P.add_argument('--demos', type=int, default=150)
@@ -53,8 +53,8 @@ P.add_argument('--gs', type=float, default=0.97)         # discount of the max-B
 P.add_argument('--margin', type=float, default=0.02)     # strain margin below the safe limit
 P.add_argument('--pen', type=float, default=5.0)         # weight of the repair step on infeasible samples
 P.add_argument('--v2', type=int, default=0)              # PEAK v2: warm-up, soft gate, bounded repair
-P.add_argument('--warm', type=int, default=100)          # v2: episodes of task-only learning before the safety gate
-P.add_argument('--temp', type=float, default=0.01)       # v2: soft-gate temperature (strain units)
+P.add_argument('--warm', type=int, default=100)          # PEAK v2: episodes of task-only learning before the safety gate
+P.add_argument('--temp', type=float, default=0.01)       # PEAK v2: soft-gate temperature (strain units)
 P.add_argument('--tag', default='')
 # ---- LEASH: task policy + limit-agnostic safety policy + blending arbiter
 P.add_argument('--kappa', type=float, default=0.5)       # safety policy step size (fraction of the max motion)
@@ -82,7 +82,7 @@ P.add_argument('--eval_n', type=int, default=50)
 A = P.parse_args()
 np.random.seed(A.seed); torch.manual_seed(A.seed)
 env = gym.make(A.env).unwrapped
-probe = TissueProbe2(env)
+probe = TissueProbe(env)
 T, AD = 50, 5
 GAMMA, POLYAK, BATCH, DEMO_BATCH = 0.99, 0.95, 256, 128
 R_LO, R_HI = -1 / (1 - GAMMA), 0.

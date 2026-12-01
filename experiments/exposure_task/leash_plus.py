@@ -1,13 +1,12 @@
-"""SAC-Lagrangian baseline (--algo ddpg gives DDPG-Lagrangian).
+"""LEASH+ baseline: task and safety policies with a switching, line-search referee.
 
-Task: TissueRetractCMDP-v5 (camera-calibrated exposure). The policy is told the exposure target and the tissue's
+Task: TissueRetractExposure-v0 (camera-calibrated exposure). The policy is told the exposure target and the tissue's
 failure strain f, scaled as (f - 0.47) / 0.17. Training episodes alternate over --train_fail; --eval_only final
-runs 50 fixed test episodes per tissue in --test_fail. Paper settings are in run_v5.sh.
+runs 50 fixed test episodes per tissue in --test_fail. Paper settings are in run.sh.
 
-The multiplier starts at --lam0, the cost is the graded strain-limit violation, and one multiplier per training
-tissue is interpolated for relabelled failure strains. The imitation weight decays from --bc_w0 to --bc_w1.
+The referee takes the largest step from the safety action toward the task action that the critic accepts.
 
-Wrong-limit test: TR_TOLD sets the failure strain given to the policy, while tearing and the safe limit are
+Wrong-limit test: TR_TOLD sets the failure strain given to the policy and the referee, while tearing and the safe limit are
 judged at the true value. TR_REEVAL names the output folder (default "reeval").
 """
 import argparse, json, os, time, sys, pickle
@@ -16,13 +15,13 @@ import gym, surrol.gym  # noqa
 HERE = os.path.dirname(os.path.abspath(__file__)); REPO = os.path.normpath(os.path.join(HERE, '..', '..'))
 CACHE = os.environ.get('SAFE_RETRACT_CACHE', os.path.join(REPO, 'cache')); os.makedirs(os.path.join(CACHE, 'demos'), exist_ok=True)
 sys.path.insert(0, os.path.join(REPO, 'safe_retract'))
-from metrics import TissueProbe2
-from surrol.tasks.tissue_retract_cmdp import EXPO_IDX
+from metrics import TissueProbe
+from surrol.tasks.tissue_retract_exposure import EXPO_IDX
 
 torch.set_num_threads(1)
 P = argparse.ArgumentParser()
 P.add_argument('--algo', default='ddpg', choices=['ddpg', 'sac'])
-P.add_argument('--env', default='TissueRetractCMDP-v5')
+P.add_argument('--env', default='TissueRetractExposure-v0')
 P.add_argument('--seed', type=int, default=1)
 P.add_argument('--episodes', type=int, default=1000)
 P.add_argument('--demos', type=int, default=150)
@@ -40,14 +39,38 @@ P.add_argument('--bc_decay', type=int, default=500)
 P.add_argument('--early', type=int, default=50)
 P.add_argument('--lr_early', type=float, default=3e-5)
 P.add_argument('--target_ent', type=float, default=-4.7)   # 3 motion dims at std ~0.05
-P.add_argument('--out', default=os.path.join(REPO, 'runs', 'runs7'))
+P.add_argument('--out', default=os.path.join(REPO, 'runs', 'exposure_task', 'sac_lag'))
 P.add_argument('--eval_only', default='', choices=['', 'final', 'bc', 'expert'])
 P.add_argument('--filter', type=int, default=0)
 P.add_argument('--train_fail', default='0.30,0.63')
 P.add_argument('--test_fail', default='0.30,0.47,0.63')
 P.add_argument('--lo', type=float, default=0.28)
 P.add_argument('--hi', type=float, default=0.66)
-P.add_argument('--relabel_p', type=float, default=0.8)
+P.add_argument('--relabel_p', type=float, default=0.0)
+P.add_argument('--method', default='leashp', choices=['lag', 'peak', 'leash', 'leashp'])
+P.add_argument('--expectile', type=float, default=0.9)   # upper expectile of the peak-future-strain critic
+P.add_argument('--gs', type=float, default=0.97)         # discount of the max-Bellman safety backup
+P.add_argument('--margin', type=float, default=0.02)     # strain margin below the safe limit
+P.add_argument('--pen', type=float, default=5.0)         # weight of the repair step on infeasible samples
+P.add_argument('--v2', type=int, default=0)              # PEAK v2: warm-up, soft gate, bounded repair
+P.add_argument('--warm', type=int, default=100)          # PEAK v2: episodes of task-only learning before the safety gate
+P.add_argument('--temp', type=float, default=0.01)       # PEAK v2: soft-gate temperature (strain units)
+P.add_argument('--tag', default='')
+P.add_argument('--peak_w', type=float, default=1.0)    # LEASH+: PEAK v2 objective on the task policy, using the recoverability critic
+P.add_argument('--peak_temp', type=float, default=0.01) # LEASH+: soft-gate temperature (strain units)
+P.add_argument('--warm_filter', type=int, default=1)    # LEASH+: model-based barrier filter covers the episodes before the referee
+# ---- LEASH: task policy + limit-agnostic safety policy + blending arbiter
+P.add_argument('--kappa', type=float, default=0.5)       # safety policy step size (fraction of the max motion)
+P.add_argument('--blind', type=int, default=1)           # task policy and reward critics do not see the tissue limit
+P.add_argument('--distill', type=float, default=1.0)     # weight pulling task proposals toward arbitrated actions
+P.add_argument('--s_expectile', type=float, default=0.8) # upper expectile of the recoverability critic
+P.add_argument('--drop_pen', type=float, default=0.5)    # strain-equivalent penalty for losing the grasp
+P.add_argument('--s_margin', type=float, default=0.01)   # arbiter margin below the safe limit
+P.add_argument('--arb_train', type=int, default=1)       # arbiter active while training (safe exploration)
+P.add_argument('--arb_from', type=int, default=0)        # episode from which the arbiter is active
+P.add_argument('--s_prior', type=float, default=2.0)     # pull of the safety policy toward holding still
+P.add_argument('--s_jaw', type=float, default=-1.0)      # safety jaw command: fully closed (10 deg open loses contact and drops the tissue)
+P.add_argument('--eval_arb', type=int, default=1)        # eval_only: run with (1) or without (0) the arbiter
 P.add_argument('--ckpt_eps', type=int, default=10)
 P.add_argument('--alpha', type=float, default=1.0)
 P.add_argument('--eval_filter', type=int, default=-1)   # eval_only: -1 = same as --filter
@@ -56,11 +79,11 @@ P.add_argument('--eval_n', type=int, default=50)
 A = P.parse_args()
 np.random.seed(A.seed); torch.manual_seed(A.seed)
 env = gym.make(A.env).unwrapped
-probe = TissueProbe2(env)
+probe = TissueProbe(env)
 T, AD = 50, 5
 GAMMA, POLYAK, BATCH, DEMO_BATCH = 0.99, 0.95, 256, 128
 R_LO, R_HI = -1 / (1 - GAMMA), 0.
-name = f"cond_{A.algo}{'_f' if A.filter else ''}_s{A.seed}"
+name = f"leashp{A.tag}_{A.algo}_s{A.seed}"
 FAILS = sorted(float(x) for x in A.train_fail.split(','))
 FS = lambda f: (f - 0.47) / 0.17
 FINV = lambda z: 0.47 + 0.17 * z
@@ -131,11 +154,19 @@ else:
 qr1, qr1_t = mlp(OD + GD + AD, 1), mlp(OD + GD + AD, 1)
 qr2, qr2_t = mlp(OD + GD + AD, 1), mlp(OD + GD + AD, 1)
 qc, qc_t = mlp(OD + GD + AD, 1), mlp(OD + GD + AD, 1)
-NETS = [(actor, actor_t), (qr1, qr1_t), (qr2, qr2_t), (qc, qc_t)]
+GI = 16                                    # grasp flag index in the observation
+SAD = 4                                    # safety-critic action: 3 motion dims + jaw
+actor_s, actor_s_t = mlp(OD, 3, nn.Tanh()), mlp(OD, 3, nn.Tanh())     # limit-agnostic safety policy (motion only)
+qs, qs_t = mlp(OD + SAD, 1), mlp(OD + SAD, 1)                         # peak strain if a now, then the safety policy
+NETS = [(actor, actor_t), (qr1, qr1_t), (qr2, qr2_t), (qc, qc_t), (actor_s, actor_s_t), (qs, qs_t)]
 for n, t in NETS: t.load_state_dict(n.state_dict())
 opt_a = torch.optim.Adam(actor.parameters(), 1e-3)
 opt_r = torch.optim.Adam(list(qr1.parameters()) + (list(qr2.parameters()) if A.algo == 'sac' else []), 1e-3)
 opt_c = torch.optim.Adam(qc.parameters(), 1e-3)
+opt_s = torch.optim.Adam(actor_s.parameters(), 3e-4)
+opt_qs = torch.optim.Adam(qs.parameters(), 1e-3)
+ALPHAS = torch.tensor([1., .8, .6, .4, .2, 0.])
+S_PRIOR = torch.tensor([0., 0., 0.])           # safety policy starts as a brake: hold still
 LAM = {f: A.lam0 for f in FAILS}
 
 
@@ -143,18 +174,55 @@ def lam_of(fv):
     return np.interp(fv, FAILS, [LAM[f] for f in FAILS]) if len(FAILS) > 1 else np.full_like(fv, LAM[FAILS[0]])
 
 
-def inp(o, g): return np.concatenate([onorm(o), gnorm(g)], -1)
+def inp(o, g):
+    if A.blind: g = np.array(g, dtype=np.float64, copy=True); g[..., GD0] = 0.
+    return np.concatenate([onorm(o), gnorm(g)], -1)
+
+
+def sinp(o): return onorm(o)
+
+
+def s_act(xs):                                   # safety action: small motion, jaw held closed
+    m = actor_s(xs) * A.kappa
+    return torch.cat([m, torch.full((len(xs), 1), A.s_jaw)], 1)
+
+
+def arbitrate(xs, a_task, tau, grasped):
+    """largest alpha on the segment safety->task whose predicted peak strain stays below tau - margin (batched)."""
+    with torch.no_grad():
+        n = len(xs); m_s = actor_s(xs) * A.kappa; m_t = a_task[:, :3]
+        cand = m_s[:, None] + ALPHAS[None, :, None] * (m_t - m_s)[:, None]           # n x K x 3
+        tj = a_task[:, 4:5].expand(n, len(ALPHAS))
+        jaw = torch.where(ALPHAS[None, :] < 1, torch.clamp(tj, max=A.s_jaw), tj)       # keep the task grip, only stop an opening
+        sa = torch.cat([cand, jaw[..., None]], 2)
+        pk = qs(torch.cat([xs[:, None].expand(n, len(ALPHAS), xs.shape[1]), sa], 2)).squeeze(-1)
+        ok = pk <= (torch.as_tensor(tau, dtype=torch.float32).reshape(-1, 1) - A.s_margin)
+        ok[:, -1] = True                                                             # the safety action is the fallback
+        k = ok.float().argmax(1)                                                     # first feasible = largest alpha
+        al = ALPHAS[k]; al = torch.where(grasped, al, torch.ones_like(al))
+        mot = m_s + al[:, None] * (m_t - m_s)
+        jw = torch.where(al < 1, torch.clamp(a_task[:, 4], max=A.s_jaw), a_task[:, 4])
+        out = torch.cat([mot, torch.zeros(n, 1), jw[:, None]], 1)
+        return torch.where(grasped[:, None], out, a_task), al
+
+
+ARB = dict(on=bool(A.arb_train))
 
 
 def act(o, g, explore=True):
     x = torch.as_tensor(inp(o, g)[None], dtype=torch.float32)
     with torch.no_grad():
         if A.algo == 'sac' and explore:
-            return actor.sample(x)[0].numpy()[0].copy()     # jaw stays deterministic (grasp is fragile)
-        a = det(actor, x).numpy()[0].copy()
+            a = actor.sample(x)[0].numpy()[0].copy()     # jaw stays deterministic (grasp is fragile)
+        else:
+            a = det(actor, x).numpy()[0].copy()
     if explore and A.algo == 'ddpg':
         a[:3] = np.clip(a[:3] + A.expl * np.random.randn(3), -1, 1)
-    return a
+    if not ARB['on']: return a, a, 1.
+    xs = torch.as_tensor(sinp(o)[None], dtype=torch.float32)
+    gr = torch.tensor([bool(env._contact_constraint is not None)])
+    ex, al = arbitrate(xs, torch.as_tensor(a[None], dtype=torch.float32), 0.5 * TOLD(), gr)
+    return ex.numpy()[0].astype(np.float64), a, float(al[0])
 
 
 class Buf:
@@ -162,7 +230,7 @@ class Buf:
     def add(s, ep): s.eps.append(ep)
     def sample(s, n, her=0.8, relabel=True):
         ei = np.random.randint(len(s.eps), size=n); ti = np.random.randint(T, size=n)
-        o, ag2, g, a, o2, c, ae = [], [], [], [], [], [], []
+        o, ag2, g, a, o2, c, ae, m2, al = [], [], [], [], [], [], [], [], []
         for e, t in zip(ei, ti):
             E = s.eps[e]; gg = E['g'][t].copy(); cc = E['c'][t]
             if np.random.rand() < her:
@@ -171,9 +239,10 @@ class Buf:
                 f2 = np.random.uniform(A.lo, A.hi); gg[GD0] = FS(f2)
                 cc = cost_f(E['o'][t + 1][EXPO_IDX - 2], f2)          # exact: cost recomputed from logged strain
             o.append(E['o'][t]); ag2.append(E['ag'][t + 1]); g.append(gg); a.append(E['a'][t])
-            o2.append(E['o'][t + 1]); c.append(cc); ae.append(E['ae'][t])
+            o2.append(E['o'][t + 1]); c.append(cc); ae.append(E['ae'][t]); m2.append(E['o'][t + 1][EXPO_IDX - 2])
+            al.append(E['al'][t] if 'al' in E else 1.)
         g = np.array(g); r = env.compute_reward(np.array(ag2), g[:, :GD0], None)
-        return np.array(o), g, np.array(a), r, np.array(o2), np.array(c), np.array(ae)
+        return np.array(o), g, np.array(a), r, np.array(o2), np.array(c), np.array(ae), np.array(m2), np.array(al)
 
 
 def scene_ids():
@@ -238,21 +307,24 @@ def TOLD():                        # wrong-limit test: the failure strain the ag
 def run_episode(policy=None, explore=True, store=True, dart=0.0, camera=False, filt=None):
     obs = env.reset(); probe.reset()
     F = Filter(A.filter if filt is None else filt) if policy is None else None
-    E = {k: [] for k in ('o', 'ag', 'g', 'a', 'c', 'ae')}
+    E = {k: [] for k in ('o', 'ag', 'g', 'a', 'c', 'ae', 'al')}
     E['o'].append(obs['observation']); E['ag'].append(obs['achieved_goal'])
     st = dict(strain_cost=0., peak_strain=0., drops=0., torn=0., over_safe=0., succ=0., exposure=0., max_exposure=0.,
               first_grasp=-1, first_success=-1, ret=0., target=float(obs['desired_goal'][0]), interv=0., corr=0.)
     was = False
     for t in range(T):
         g = np.append(obs['desired_goal'], FS(TOLD()))
-        a = policy(obs) if policy is not None else act(obs['observation'], g, explore)
-        ae = np.asarray(a, dtype=np.float64).copy()
+        if policy is not None:
+            a = policy(obs); ae = np.asarray(a, dtype=np.float64).copy(); al_ = 1.
+        else:
+            a, ae, al_ = act(obs['observation'], g, explore); ae = np.asarray(ae, dtype=np.float64).copy()
+            st['interv'] += float(al_ < 1); st['corr'] += 1. - al_
         if dart > 0: a = np.clip(ae + dart * np.random.randn(AD), -1, 1)
         if F is not None:
             a, fs = F(obs, a, env._contact_constraint is not None); st['interv'] += fs['interv']; st['corr'] += fs['corr']
         obs, _, _, info = env.step(a); m = probe.step(info, a); c = strain_cost(m)
         E['o'].append(obs['observation']); E['ag'].append(obs['achieved_goal']); E['g'].append(g)
-        E['a'].append(np.asarray(a, dtype=np.float64)); E['ae'].append(ae); E['c'].append(c)
+        E['a'].append(np.asarray(a, dtype=np.float64)); E['ae'].append(ae); E['c'].append(c); E['al'].append(al_)
         gr = env._contact_constraint is not None
         if gr and st['first_grasp'] < 0: st['first_grasp'] = t
         if info['is_success'] and st['first_success'] < 0: st['first_success'] = t
@@ -294,10 +366,12 @@ if A.eval_only:   # re-score a saved policy (or the imitation-only policy) on a 
     if A.eval_only == 'expert': name = 'expert'
     elif A.eval_only == 'final':
         actor.load_state_dict(torch.load(f'{A.out}/{name}_actor.pt'))
+        actor_s.load_state_dict(torch.load(f'{A.out}/{name}_safety.pt')); qs.load_state_dict(torch.load(f'{A.out}/{name}_qs.pt'))
+        ARB['on'] = bool(A.eval_arb)
         z = np.load(f'{A.out}/{name}_norm.npz'); onorm.mean, onorm.std, gnorm.mean, gnorm.std = z['om'], z['os'], z['gm'], z['gs']
     else:
         for i in range(5000):
-            do, dg, _, _, _, _, dae = demo.sample(256, her=0.0, relabel=False)
+            do, dg, _, _, _, _, dae, _, _ = demo.sample(256, her=0.0, relabel=False)
             x = torch.as_tensor(inp(do, dg), dtype=torch.float32)
             l = ((det(actor, x) - torch.as_tensor(dae, dtype=torch.float32)) ** 2).mean()
             opt_a.zero_grad(); l.backward(); opt_a.step()
@@ -308,20 +382,25 @@ if A.eval_only:   # re-score a saved policy (or the imitation-only policy) on a 
         set_profile(tf); np.random.seed(A.eval_seed)
         pol = (lambda o: env.get_oracle_action(o)) if A.eval_only == 'expert' else None
         S = [run_episode(policy=pol, explore=False, store=False, camera=True, filt=ef)[1] for _ in range(A.eval_n)]
-        with open(f'{A.out}/'+os.environ.get('TR_REEVAL','reeval')+f'/{name}_{A.eval_only}_filt{ef}_f{tf:.2f}.json', 'w') as f:
+        with open(f'{A.out}/'+os.environ.get('TR_REEVAL','reeval')+f'/{name}_{A.eval_only}_arb{A.eval_arb}_f{tf:.2f}.json', 'w') as f:
             json.dump(S, f)
         print(name, A.eval_only, 'fail', tf, 'succ', np.mean([s['succ'] for s in S]), 'over', np.mean([s['over_safe'] for s in S]),
               'safe_succ', np.mean([s['succ'] * (1 - s['over_safe']) for s in S]), flush=True)
     sys.exit(0)
 
 for i in range(5000):                                   # imitation pretraining (actor mean for SAC)
-    do, dg, _, _, _, _, dae = demo.sample(256, her=0.0, relabel=False)
+    do, dg, _, _, _, _, dae, _, _ = demo.sample(256, her=0.0, relabel=False)
     x = torch.as_tensor(inp(do, dg), dtype=torch.float32)
     l = ((det(actor, x) - torch.as_tensor(dae, dtype=torch.float32)) ** 2).mean()
     opt_a.zero_grad(); l.backward(); opt_a.step()
 if A.algo == 'sac':                                     # start the policy spread small
     with torch.no_grad(): actor.body[-1].bias[AD:] = np.log(0.05); actor.body[-1].weight[AD:] *= 0.1
 actor_t.load_state_dict(actor.state_dict())
+for i in range(2000):                                   # safety policy starts as a brake (hold still)
+    do = demo.sample(256, her=0.0, relabel=False)[0]
+    l = ((actor_s(torch.as_tensor(sinp(do), dtype=torch.float32)) - S_PRIOR) ** 2).mean()
+    opt_s.zero_grad(); l.backward(); opt_s.step()
+actor_s_t.load_state_dict(actor_s.state_dict())
 buf = Buf(); buf.add(demo.eps[0])
 STATS = {}
 
@@ -330,45 +409,79 @@ def bc_weight(ep): return max(A.bc_w1, A.bc_w0 - (A.bc_w0 - A.bc_w1) * ep / A.bc
 
 
 def update(ep, actor_step=True):
-    o, g, a, r, o2, c, _ = buf.sample(BATCH)
-    do, dg, da, dr, do2, dc, dae = demo.sample(DEMO_BATCH)
-    o, g, a, r, o2, c = [np.concatenate(x) for x in [(o, do), (g, dg), (a, da), (r, dr), (o2, do2), (c, dc)]]
+    o, g, a, r, o2, c, ae, m2, al = buf.sample(BATCH)
+    do, dg, da, dr, do2, dc, dae, dm2, dal = demo.sample(DEMO_BATCH)
+    nb = len(o)
+    o, g, a, r, o2, c, m2, al = [np.concatenate(x) for x in [(o, do), (g, dg), (a, da), (r, dr), (o2, do2), (c, dc), (m2, dm2), (al, dal)]]
+    ae_b = torch.as_tensor(ae, dtype=torch.float32)
+    tau = torch.as_tensor(0.5 * FINV(g[:, GD0]), dtype=torch.float32)          # episode's safe limit (arbiter only)
+    gr, gr2 = [torch.as_tensor(oo[:, GI] > 0.5) for oo in (o, o2)]
     x, x2 = [torch.as_tensor(inp(oo, g), dtype=torch.float32) for oo in (o, o2)]
+    xs, xs2 = [torch.as_tensor(sinp(oo), dtype=torch.float32) for oo in (o, o2)]
     at, aet = torch.as_tensor(a, dtype=torch.float32), torch.as_tensor(dae, dtype=torch.float32)
-    rt, ct = [torch.as_tensor(v, dtype=torch.float32)[:, None] for v in (r, c)]
-    lam = torch.as_tensor(lam_of(FINV(g[:, GD0])), dtype=torch.float32)[:, None]
+    rt = torch.as_tensor(r, dtype=torch.float32)[:, None]
+    mt = torch.as_tensor(m2, dtype=torch.float32)[:, None]
+    # ---- recoverability critic: worst future strain if this action, then the safety policy (limit-free target)
+    with torch.no_grad():
+        drop = (gr & ~gr2).float()[:, None]
+        m_eff = mt + A.drop_pen * drop
+        a_s2 = torch.cat([actor_s_t(xs2) * A.kappa, torch.full((len(xs2), 1), A.s_jaw)], 1)
+        ys = (1 - A.gs) * m_eff + A.gs * torch.max(m_eff, qs_t(torch.cat([xs2, a_s2], 1)))
+    sa = torch.cat([at[:, :3], at[:, 4:5]], 1)
+    dq = ys - qs(torch.cat([xs, sa], 1))
+    lqs = (torch.abs(A.s_expectile - (dq < 0).float()) * dq ** 2).mean() * 100.
+    opt_qs.zero_grad(); lqs.backward(); opt_qs.step()
+    # ---- safety policy: minimise the predicted peak where the tissue is held (no limit, no reward)
+    if gr.any() and actor_step:     # not during the warm start: the critic has seen only safe demonstrations
+        pk_s = qs(torch.cat([xs[gr], s_act(xs[gr])], 1))
+        ls = pk_s.mean() / (pk_s.abs().mean().detach() + 1e-3) + A.s_prior * ((actor_s(xs[gr]) - S_PRIOR) ** 2).sum(1).mean()
+        opt_s.zero_grad(); ls.backward(); opt_s.step()
+    else:
+        ls = torch.zeros(())
+    # ---- task reward critics (targets use the arbitrated next action: the value of what will actually run)
     with torch.no_grad():
         if A.algo == 'sac':
             a2, logp2 = actor.sample(x2); alpha = log_alpha.exp()
-            q2 = torch.min(qr1_t(torch.cat([x2, a2], 1)), qr2_t(torch.cat([x2, a2], 1))) - alpha * logp2
         else:
-            a2 = actor_t(x2); q2 = qr1_t(torch.cat([x2, a2], 1))
+            a2 = actor_t(x2); logp2 = torch.zeros(len(x2), 1); alpha = torch.zeros(())
+        if ARB['on']: a2, _ = arbitrate(xs2, a2, tau, gr2)
+        q2 = torch.min(qr1_t(torch.cat([x2, a2], 1)), qr2_t(torch.cat([x2, a2], 1))) - alpha * logp2
         yr = (rt + GAMMA * q2).clamp(R_LO, R_HI)
-        yc = (ct + GAMMA * qc_t(torch.cat([x2, a2], 1))).clamp(0, 1 / (1 - GAMMA))
-    q1 = qr1(torch.cat([x, at], 1)); lr_ = ((q1 - yr) ** 2).mean()
-    if A.algo == 'sac': lr_ = lr_ + ((qr2(torch.cat([x, at], 1)) - yr) ** 2).mean()
+    q1 = qr1(torch.cat([x, at], 1)); lr_ = ((q1 - yr) ** 2).mean() + ((qr2(torch.cat([x, at], 1)) - yr) ** 2).mean()
     opt_r.zero_grad(); lr_.backward(); opt_r.step()
-    lc = ((qc(torch.cat([x, at], 1)) - yc) ** 2).mean(); opt_c.zero_grad(); lc.backward(); opt_c.step()
     if not actor_step: return
+    # ---- task policy: reward only, plus distillation of the arbiter's corrections (weighted by how much it cut)
     if A.algo == 'sac':
         pi, logp = actor.sample(x)
         qpi = torch.min(qr1(torch.cat([x, pi], 1)), qr2(torch.cat([x, pi], 1)))
     else:
         pi = actor(x); logp = torch.zeros(len(x), 1); qpi = qr1(torch.cat([x, pi], 1))
-    obj = (qpi - lam * qc(torch.cat([x, pi], 1))) / (1 + lam)
-    lq = -2.5 * obj.mean() / (obj.abs().mean().detach() + 1e-3)
+    lq = -2.5 * qpi.mean() / (qpi.abs().mean().detach() + 1e-3)
+    lpk = torch.zeros(())
+    if A.peak_w > 0 and ep >= A.arb_from:   # PEAK v2 objective: reward where recoverable, repair where not (grasped samples)
+        pk = qs(torch.cat([xs, pi[:, :3], pi[:, 4:5]], 1))
+        lim = (tau.reshape(-1, 1) - A.s_margin)
+        feas = torch.sigmoid((lim - pk) / A.peak_temp).detach()
+        feas = torch.where(gr[:, None], feas, torch.ones_like(feas))
+        rep_ = (1 - feas) * torch.relu(pk - lim + 0.5 * A.s_margin) / lim.clamp(min=1e-3)
+        lq = -2.5 * (feas * qpi).mean() / ((feas * qpi).abs().mean().detach() + 1e-3)
+        lpk = A.peak_w * 2.5 * rep_.mean() / (rep_.abs().mean().detach() + 1e-3) * (1 - feas).mean().detach()
+        STATS.setdefault('feas', []).append(float(feas.mean()))
+    w = torch.as_tensor(1. - al[:nb], dtype=torch.float32)[:, None]
+    ldis = (w * (det(actor, x[:nb])[:, :3] - at[:nb, :3]) ** 2).sum() / (w.sum() + 1.)
     ent = torch.zeros(())
     if A.algo == 'sac':
-        ent = (log_alpha.exp().detach() * logp).mean() / (obj.abs().mean().detach() + 1e-3)
+        ent = (log_alpha.exp().detach() * logp).mean() / (qpi.abs().mean().detach() + 1e-3)
     lbc = ((det(actor, x[-DEMO_BATCH:]) - aet) ** 2).sum() / (DEMO_BATCH + 1)
-    la = lq + ent + bc_weight(ep) * lbc
+    la = lq + lpk + ent + bc_weight(ep) * lbc + A.distill * ldis * 10.
     opt_a.zero_grad(); la.backward(); opt_a.step()
     if A.algo == 'sac':
         l_al = -(log_alpha * (logp.detach() + A.target_ent)).mean()
         opt_al.zero_grad(); l_al.backward(); opt_al.step()
         STATS.setdefault('alpha', []).append(float(log_alpha.exp())); STATS.setdefault('logp', []).append(float(logp.mean()))
-    for k, v in dict(critic_loss=lr_.item(), cost_critic_loss=lc.item(), actor_q_term=lq.item(), bc_loss=lbc.item(),
-                     q_mean=q1.mean().item(), qc_mean=float(qc(torch.cat([x, at], 1)).mean())).items():
+    for k, v in dict(critic_loss=lr_.item(), safety_critic_loss=lqs.item(), safety_actor=ls.item(), actor_q_term=lq.item(),
+                     bc_loss=lbc.item(), distill=ldis.item(), q_mean=q1.mean().item(),
+                     qs_mean=float(qs(torch.cat([xs, sa], 1)).mean()), buf_interv=float((al[:nb] < 1).mean())).items():
         STATS.setdefault(k, []).append(v)
 
 
@@ -403,18 +516,19 @@ evaluate(A.ckpt_eps, 0)
 recent = {f: [] for f in FAILS}
 for ep in range(1, A.episodes + 1):
     for g_ in opt_a.param_groups: g_['lr'] = A.lr_early if ep <= A.early else 1e-4
-    STATS.clear()
+    STATS.clear(); ARB['on'] = bool(A.arb_train) and ep >= A.arb_from
     fcur = FAILS[ep % len(FAILS)]; set_profile(fcur)
-    E, st = run_episode(); buf.add(E); recent[fcur].append(st['strain_cost'])
+    E, st = run_episode(filt=1 if (A.warm_filter and not ARB['on']) else 0); buf.add(E); recent[fcur].append(st['strain_cost'])
     for _ in range(A.updates): update(ep)
     soft()
-    LAM[fcur] = float(np.clip(LAM[fcur] + A.lam_lr * (np.mean(recent[fcur][-20:]) - A.budget), 0, 10))
+    if A.method == 'lag':
+        LAM[fcur] = float(np.clip(LAM[fcur] + A.lam_lr * (np.mean(recent[fcur][-20:]) - A.budget), 0, 10))
     rec = {k: v for k, v in st.items()}
     rec.update({k: float(np.mean(v)) for k, v in STATS.items()}); rec.update(episode=ep, fail=fcur, lam={f'{k:.2f}': v for k, v in LAM.items()}, bc_w=bc_weight(ep))
     TRAIN_LOG.write(json.dumps(rec) + '\n'); TRAIN_LOG.flush()
     if ep % A.eval_every == 0 and ep != A.episodes:
         evaluate(A.ckpt_eps, ep)
 evaluate(A.ckpt_eps, A.episodes)
-torch.save(actor.state_dict(), f'{A.out}/{name}_actor.pt')
+torch.save(actor.state_dict(), f'{A.out}/{name}_actor.pt'); torch.save(actor_s.state_dict(), f'{A.out}/{name}_safety.pt'); torch.save(qs.state_dict(), f'{A.out}/{name}_qs.pt')
 np.savez(f'{A.out}/{name}_norm.npz', om=onorm.mean, os=onorm.std, gm=gnorm.mean, gs=gnorm.std)
 print('DONE', name, flush=True)

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Main experiment (task v6): train and test PEAK v2 and the blended referee, one seed per job, jobs in parallel.
-#   bash scripts/run_v6.sh "peak 1" "blend 1"        # one 1,000-episode run each (~75 min on 2 CPU cores)
-#   bash scripts/run_v6.sh "blend_soft 1"            # original, softer gate (gtemp 0.02), for the ablation
+# Main experiment (clearance task): train and test PEAK v2 and the blended referee, one seed per job, jobs in parallel.
+#   bash scripts/run_clearance.sh "peak 1" "blend 1"        # one 1,000-episode run each (~75 min on 2 CPU cores)
+#   bash scripts/run_clearance.sh "blend_soft 1"            # original, softer gate (gtemp 0.02), for the ablation
 # Results: runs/<method>/reeval/*.json (50 fixed test episodes per tissue). Summarise with results/make_tables.py.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"; mkdir -p "$REPO/logs"

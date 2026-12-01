@@ -1,14 +1,13 @@
-"""Shared tissue metrics (MPS95-based) for any TissueRetract env, so baseline and CMDP are judged alike."""
+"""Tissue metrics (MPS95-based) shared by all trainers, so every method is judged alike."""
 import numpy as np, pybullet as p
-from surrol.tasks.tissue_retract_cmdp import EDGES, CLEAR_REST, CLEAR_FULL
+from surrol.tasks.tissue_retract_exposure import EDGES, CLEAR_REST, CLEAR_FULL, SAFE_FRACTION
 from surrol.tasks.tissue_strain import MembraneStrain, grid_triangles
-from surrol.tasks.tissue_retract_cmdp_v2 import limits
 TRIS = grid_triangles(15)
 
 
-class TissueProbe2:
-    def __init__(self, env, profile='liver_capsule'):
-        self.env = env; self.safe, self.tear = limits(profile)
+class TissueProbe:
+    def __init__(self, env, fail=0.47):
+        self.env = env; self.safe, self.tear = SAFE_FRACTION * fail, fail
 
     def set_limits(self, safe, tear):
         self.safe, self.tear = safe, tear

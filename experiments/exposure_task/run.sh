@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Earlier benchmark (task v5: camera-calibrated exposure, which saturates below the fragile safe limit).
-# Reproduces the v5 tables on the project page. Usage: bash experiments/v5/run_v5.sh "sac_lag 1" "peak 1" "blend 1" "leash_plus 1"
+# Original task (camera-calibrated exposure, which saturates below the fragile safe limit).
+# Reproduces the original-task tables. Usage: bash experiments/exposure_task/run.sh "sac_lag 1" "peak 1" "blend 1" "leash_plus 1"
 set -euo pipefail
-W="$(cd "$(dirname "$0")" && pwd)"; RUNS="$W/../../runs/v5"; LOG="$W/../../logs/v5"; mkdir -p "$LOG"
+W="$(cd "$(dirname "$0")" && pwd)"; RUNS="$W/../../runs/exposure_task"; LOG="$W/../../logs/exposure_task"; mkdir -p "$LOG"
 declare -A SCRIPT=( [sac_lag]=sac_lag.py [peak]=peak.py [blend]=blend.py [leash_plus]=leash_plus.py )
 declare -A ARGS=(
   [sac_lag]="--algo sac --out $RUNS/sac_lag"

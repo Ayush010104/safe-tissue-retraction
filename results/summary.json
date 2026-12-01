@@ -1,5 +1,5 @@
 {
- "v6": {
+ "clearance_task": {
   "blend": {
    "off": {
     "0.30": {
@@ -473,7 +473,7 @@
    }
   }
  },
- "v5": {
+ "exposure_task": {
   "blend": {
    "off": {
     "0.30": {
