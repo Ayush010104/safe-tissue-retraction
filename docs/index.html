@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blend, Don't Switch</title>
+<meta name="description" content="Safe, tissue-aware surgical retraction with a blended safety referee: safe reinforcement learning on a da Vinci PSM in simulation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #fbfaf7; --surface: #ffffff; --surface-2: #f3f1ec; --border: #e2ded5;
+  --text: #1d1c1a; --text-2: #5d5a53; --text-3: #8a867d; --accent: #9a3b1e; --accent-soft: #f6e7e0;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --ref: #1d1c1a; --good: #0b7a35; --bad: #b3261e;
+  --code-bg: #f3f1ec;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #161513; --surface: #1e1d1a; --surface-2: #26241f; --border: #37342d;
+    --text: #ecebe6; --text-2: #b0aca2; --text-3: #85817a; --accent: #e8916f; --accent-soft: #3a2820;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --ref: #ecebe6; --good: #5cc983; --bad: #f08a80;
+    --code-bg: #26241f;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #161513; --surface: #1e1d1a; --surface-2: #26241f; --border: #37342d;
+  --text: #ecebe6; --text-2: #b0aca2; --text-3: #85817a; --accent: #e8916f; --accent-soft: #3a2820;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --ref: #ecebe6; --good: #5cc983; --bad: #f08a80;
+  --code-bg: #26241f;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.65 "Source Serif 4", Georgia, serif; }
+main { max-width: 860px; margin: 0 auto; padding: 0 16px 80px; }
+h1, h2, h3 { font-family: Inter, system-ui, sans-serif; letter-spacing: -0.01em; line-height: 1.25; }
+h2 { font-size: 1.45rem; margin: 3.2rem 0 0.8rem; padding-top: 1.2rem; border-top: 1px solid var(--border); }
+h2 .n { color: var(--accent); margin-right: .4em; }
+h3 { font-size: 1.08rem; margin: 2rem 0 .5rem; }
+p { margin: .7rem 0; }
+a { color: var(--accent); text-underline-offset: 2px; }
+code, pre { font-family: "JetBrains Mono", ui-monospace, monospace; font-size: .84em; }
+code { background: var(--code-bg); padding: .1em .35em; border-radius: 4px; }
+pre { background: var(--code-bg); padding: 14px 16px; border-radius: 8px; overflow-x: auto; line-height: 1.5; border: 1px solid var(--border); }
+pre code { background: none; padding: 0; }
+.sans { font-family: Inter, system-ui, sans-serif; }
+
+header.hero { padding: 64px 0 24px; text-align: center; }
+.kicker { font: 600 .78rem/1 Inter, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+header.hero h1 { font-size: clamp(1.9rem, 5vw, 2.9rem); margin: .6rem 0 .5rem; }
+header.hero .sub { font-size: 1.15rem; color: var(--text-2); max-width: 640px; margin: 0 auto; }
+.authors { font: 500 .98rem/1.5 Inter, sans-serif; margin-top: 1.4rem; }
+.buttons { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 1.4rem; }
+.btn { font: 500 .9rem/1 Inter, sans-serif; display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 999px;
+       background: var(--text); color: var(--bg); text-decoration: none; }
+.btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
+.btn[aria-disabled="true"] { opacity: .55; pointer-events: none; }
+.status { font: .82rem/1.5 Inter, sans-serif; color: var(--text-3); margin-top: 1rem; }
+
+.tldr { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 8px; padding: 16px 20px; margin: 28px 0; }
+.tldr b.lbl { font: 600 .78rem/1 Inter, sans-serif; letter-spacing: .1em; text-transform: uppercase; color: var(--accent); display: block; margin-bottom: 6px; }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 24px 0; }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+.tile .v { font: 600 2rem/1.1 Inter, sans-serif; letter-spacing: -0.02em; }
+.tile .l { font: .86rem/1.4 Inter, sans-serif; color: var(--text-2); margin-top: 6px; }
+.tile .c { font: .78rem/1.4 Inter, sans-serif; color: var(--text-3); margin-top: 4px; }
+
+figure { margin: 24px 0; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 18px 18px 12px; }
+figcaption { font: .86rem/1.5 Inter, sans-serif; color: var(--text-2); margin-top: 10px; }
+figcaption b { color: var(--text); }
+.chart-title { font: 600 .95rem/1.3 Inter, sans-serif; margin-bottom: 2px; }
+.chart-sub { font: .82rem/1.4 Inter, sans-serif; color: var(--text-3); margin-bottom: 10px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font: .82rem/1.3 Inter, sans-serif; color: var(--text-2); margin-bottom: 8px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.legend i.tick { width: 14px; height: 0; border-top: 2px dashed var(--ref); border-radius: 0; }
+.legend i.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--text-2); }
+svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
+svg.chart text { font-family: Inter, system-ui, sans-serif; fill: var(--text-2); }
+svg.chart .grid { stroke: var(--border); stroke-width: 1; }
+svg.chart .axis { stroke: var(--text-3); stroke-width: 1; }
+svg.chart .val { fill: var(--text); font-weight: 600; paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+svg.chart .hit { fill: transparent; cursor: default; }
+svg.chart .hit:hover + .bar, svg.chart .bar:hover { opacity: .85; }
+.tip { position: fixed; pointer-events: none; z-index: 10; background: var(--text); color: var(--bg); font: .8rem/1.45 Inter, sans-serif;
+       padding: 8px 10px; border-radius: 6px; max-width: 260px; opacity: 0; transition: opacity .1s; }
+details.tv { margin-top: 8px; font: .84rem/1.5 Inter, sans-serif; }
+details.tv summary { cursor: pointer; color: var(--text-2); }
+
+table { border-collapse: collapse; width: 100%; font: .86rem/1.45 Inter, sans-serif; margin: 10px 0; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { font-weight: 600; color: var(--text-2); font-size: .8rem; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.ours td { background: var(--accent-soft); }
+.table-wrap { overflow-x: auto; }
+.muted { color: var(--text-3); }
+.pill { font: 600 .72rem/1 Inter, sans-serif; padding: 3px 7px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+.pill.ok { color: var(--good); } .pill.no { color: var(--bad); }
+.callout { background: var(--surface-2); border-radius: 8px; padding: 14px 18px; margin: 18px 0; font-size: .97rem; }
+.eq { font-family: "Source Serif 4", serif; font-size: 1.05rem; text-align: center; margin: 14px 0; overflow-x: auto; white-space: nowrap; }
+.diagram svg { width: 100%; height: auto; }
+.diagram text { font-family: Inter, system-ui, sans-serif; }
+ol.limits li, ul.tight li { margin: .35rem 0; }
+footer { text-align: center; font: .8rem/1.6 Inter, sans-serif; color: var(--text-3); padding: 30px 16px 50px; border-top: 1px solid var(--border); }
+.theme-toggle { position: fixed; top: 12px; right: 12px; font: 500 .78rem/1 Inter, sans-serif; background: var(--surface); color: var(--text-2);
+                border: 1px solid var(--border); border-radius: 999px; padding: 7px 11px; cursor: pointer; z-index: 5; }
+@media (max-width: 600px) { body { font-size: 16px; } header.hero { padding-top: 48px; } figure { padding: 14px 10px 10px; } }
+</style>
+</head>
+<body>
+<button class="theme-toggle" id="themeToggle" type="button" aria-label="Toggle colour theme">Theme</button>
+<div class="tip" id="tip" role="tooltip"></div>
+<main>
+
+<header class="hero">
+  <div class="kicker">Safe reinforcement learning · surgical robotics</div>
+  <h1>Blend, Don't Switch</h1>
+  <p class="sub">Tissue-aware autonomous retraction with a blended safety referee: a da Vinci arm learns to open the surgical view as far as each tissue safely allows, without tearing it, in training or at test time.</p>
+  <div class="authors">Ayush B. Patel</div>
+  <div class="buttons">
+    <a class="btn" id="codeLink" href="https://github.com/Ayush010104/safe-tissue-retraction">Code</a>
+    <a class="btn ghost" href="#results">Results</a>
+    <a class="btn ghost" href="https://arxiv.org/abs/2309.00837">Base task (arXiv 2309.00837)</a>
+    <a class="btn ghost" aria-disabled="true">Paper (in preparation)</a>
+  </div>
+  <p class="status">Work in progress, simulation only. Result tables and charts are built from the files in the repository, except the scripted expert's task v6 scores (80 / 80 / 85%), which are entered by hand.</p>
+</header>
+
+<div class="tldr">
+  <b class="lbl">In one paragraph</b>
+  An autonomous retractor must pull tissue far enough to expose what is underneath, but never past the strain at which that tissue tears, and that limit differs from tissue to tissue. We found that the existing simulated benchmark never forces a policy to use the limit: one gentle pull solves every tissue. We built a harder version of the task where the best safe retraction sits at each tissue's own limit. On it, a <b>task policy and a safety policy whose actions are blended</b> (a product of Gaussians whose safety weight rises smoothly as predicted strain nears the limit) reaches <b data-val="v6:blend:0"></b> / <b data-val="v6:blend:1"></b> / <b data-val="v6:blend:2"></b> safe success on fragile / liver (never trained on) / tough tissue, against <span data-val="v6:peak:0"></span> / <span data-val="v6:peak:1"></span> / <span data-val="v6:peak:2"></span> for the single-policy baseline (PEAK v2), with <b>no tissue tears</b> in <span data-n="v6:blend:eps"></span> training episodes.
+</div>
+
+<div class="tiles">
+  <div class="tile"><div class="v" data-val="v6:blend:2"></div><div class="l">safe success on tough tissue</div><div class="c">baseline <span data-val="v6:peak:2"></span></div></div>
+  <div class="tile"><div class="v" data-val="v6:blend:1"></div><div class="l">on liver, unseen in training</div><div class="c">baseline <span data-val="v6:peak:1"></span></div></div>
+  <div class="tile"><div class="v" data-tears="v6:blend"></div><div class="l">tissue tears while learning</div><div class="c">baseline <span data-tears="v6:peak"></span>, over the same number of runs</div></div>
+  <div class="tile"><div class="v" data-maxover="v6:blend:on"></div><div class="l">test episodes over the safe limit (worst tissue and seed)</div><div class="c">same policy without referee: <span data-maxover="v6:blend:off"></span></div></div>
+</div>
+
+<h2><span class="n">1</span>The problem</h2>
+<p>Retraction is one of the most repetitive jobs in surgery: an instrument grasps a flap of tissue and lifts it so the surgeon can see and reach what lies beneath. We study it in the simulated da Vinci environment of <a href="https://arxiv.org/abs/2309.00837">Singh et al. (2023)</a>, built on SurRoL and PyBullet, with one change of emphasis: <b>safety is a hard tissue limit, not a penalty</b>.</p>
+<p>Each episode draws a tissue with failure strain <i>f</i> (fragile 0.30, liver 0.47, tough 0.63, from published soft-tissue measurements). Strain above 0.5<i>f</i> counts as a safety violation and strain above <i>f</i> tears the tissue. An episode is a <b>safe success</b> only if the exposure target is reached while holding the tissue, the strain never exceeds the safe limit, and nothing tears. Policies are trained on fragile and tough tissue only; liver is held out to test generalisation to a limit never seen in training.</p>
+
+<h2><span class="n">2</span>The benchmark had a blind spot</h2>
+<p>Our first results looked excellent. PEAK v2, a single policy with a peak-strain safety critic, reached 96–98% safe success on all three tissues. To probe it, we ran a <b>wrong-limit stress test</b>: every trained policy and its safety layer were told a wrong failure strain while tearing was still judged at the true one.</p>
+<p>PEAK v2 barely noticed: told that fragile tissue was tough, it still scored 92–100%. That sounds robust, but the reason was that <b>it never used the limit at all</b>. Its peak strain was 0.09–0.13 on every tissue, one gentle pull below even the fragile safe limit of 0.15. A sweep of scripted lifts showed why. The camera-calibrated exposure score saturates (≥ 0.98) by strain 0.12, so a tissue-blind gentle policy solves every tissue. Methods that did use the limit, including ours, over-stretched fragile tissue when told it was tough. Being told a <i>lower</i> limit than the truth cost almost nothing.</p>
+<div class="callout">Lesson: a constraint-aware method can only show its value on a task where the constraint is active. Reporting the original numbers would have credited every method for something the task never asked of it.</div>
+
+<h2><span class="n">3</span>A task where the limit matters</h2>
+<p>Version 6 of the task scores <b>geometric clearance</b> of the hidden tissue, which keeps rising with strain up to about 0.4 (fit: clearance ≈ 1.065 (1 − e<sup>−strain/0.177</sup>) + 0.03). Clearance targets from 0.45 to 0.90 are drawn for every tissue, and an episode succeeds when clearance reaches the target or, if the target is out of safe reach, the best clearance that tissue safely allows (about 0.64, 0.82 and 0.92 for fragile, liver and tough, minus a tolerance of 0.08). Three scripted policies confirm that only limit-awareness works:</p>
+<div class="table-wrap"><table id="scriptedTable">
+  <thead><tr><th>Scripted policy</th><th class="num">Fragile</th><th class="num">Liver</th><th class="num">Tough</th></tr></thead>
+  <tbody></tbody>
+</table></div>
+<p class="muted sans" style="font-size:.82rem">Safe success / episodes over the safe limit, 20 episodes per tissue. "Gentle" stops at strain 0.10, which is what PEAK v2 learned on the old task.</p>
+
+<h2><span class="n">4</span>Method: two policies and a blended referee</h2>
+<figure class="diagram" aria-label="Method diagram">
+<svg viewBox="0 0 800 300" role="img" aria-labelledby="dgTitle">
+  <title id="dgTitle">The task policy and safety policy each propose a Gaussian action; a peak-strain critic sets the gate g; the executed action is their product.</title>
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--text-3)"/></marker></defs>
+  <g fill="var(--surface-2)" stroke="var(--border)" stroke-width="1.2">
+    <rect x="10" y="115" width="150" height="70" rx="10"/>
+    <rect x="215" y="30" width="190" height="64" rx="10" style="stroke:var(--s1);stroke-width:2"/>
+    <rect x="215" y="206" width="190" height="64" rx="10" style="stroke:var(--s3);stroke-width:2"/>
+    <rect x="215" y="118" width="190" height="64" rx="10"/>
+    <rect x="465" y="100" width="170" height="100" rx="10" style="stroke:var(--accent);stroke-width:2"/>
+    <rect x="680" y="115" width="110" height="70" rx="10"/>
+  </g>
+  <g fill="var(--text)" font-size="14" font-weight="600" text-anchor="middle">
+    <text x="85" y="145">Observation</text>
+    <text x="310" y="57">Task policy π<tspan font-size="10" dy="3">T</tspan></text>
+    <text x="310" y="233">Safety policy π<tspan font-size="10" dy="3">S</tspan></text>
+    <text x="310" y="145">Peak-strain critic</text>
+    <text x="550" y="130">Blended referee</text>
+    <text x="735" y="145">Robot</text>
+  </g>
+  <g fill="var(--text-2)" font-size="11.5" text-anchor="middle">
+    <text x="85" y="164">tissue state, target,</text><text x="85" y="178">tissue limit f</text>
+    <text x="310" y="77">SAC + demonstrations; reward only</text>
+    <text x="310" y="253">keeps future peak strain low</text>
+    <text x="310" y="165">predicts peak strain of a<tspan font-size="9" dy="3">T</tspan></text>
+    <text x="550" y="152">q ∝ π<tspan font-size="9" dy="3">T</tspan><tspan dy="-3"> · π</tspan><tspan font-size="9" dy="3">S</tspan><tspan font-size="9" dy="-8">g</tspan></text>
+    <text x="550" y="174">g = exp((Q − (τ − m)) / T)</text>
+    <text x="550" y="190">τ = 0.5 f</text>
+    <text x="735" y="164">da Vinci PSM</text>
+  </g>
+  <g stroke="var(--text-3)" stroke-width="1.5" fill="none" marker-end="url(#ah)">
+    <path d="M160,140 L212,70"/><path d="M160,150 L212,150"/><path d="M160,160 L212,232"/>
+    <path d="M405,62 L462,120"/><path d="M405,150 L462,150"/><path d="M405,238 L462,180"/>
+    <path d="M635,150 L677,150"/>
+  </g>
+  <text x="550" y="230" text-anchor="middle" font-size="11" fill="var(--text-3)">first 100 episodes: strain barrier filter</text>
+</svg>
+<figcaption><b>Figure 1.</b> Both policies output Gaussian actions. The safety expert's weight g is near zero far below the limit (the task policy acts), equal at the margin, and dominant above it. The executed action is the precision-weighted product, verified by the critic with a line-search fallback. During a 100-episode warm-up a strain barrier filter guards exploration, so early learning cannot tear tissue.</figcaption>
+</figure>
+<p><b>Why blend instead of switch?</b> A switching referee hands control entirely to the safety policy once a check fails. That works for one constraint but not for several. If each constraint has its own recovery policy, recovering from one can violate another. Blending instead finds the single distribution closest to all experts at once:</p>
+<p class="eq">q* = argmin<sub>q</sub> KL(q ‖ π<sub>T</sub>) + Σ<sub>k</sub> g<sub>k</sub> KL(q ‖ π<sub>S,k</sub>)  ∝  π<sub>T</sub><sup>1/(1+Σg)</sup> Π<sub>k</sub> π<sub>S,k</sub><sup>g<sub>k</sub>/(1+Σg)</sup></p>
+<p>For Gaussian experts this is a closed-form precision-weighted mean, cheap enough to run at every control step.</p>
+
+<h2><span class="n">5</span>Theory, checked before it is claimed</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Claim</th><th>Check</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td><b>Theorem 1.</b> The gated blend is the unique minimiser of the weighted KL objective above.</td><td>200 random Gaussian cases solved numerically, plus a non-Gaussian case on a grid: max error <span id="t1err"></span>; <span id="t1pert"></span> random perturbations do better.</td><td><span class="pill ok">holds</span></td></tr>
+    <tr><td><b>Proposition 3.</b> Switching to a per-constraint safety policy cannot respect two constraints at once; blending can.</td><td>2-D point with two limits, 500 random starts (table below).</td><td><span class="pill ok">holds in toy</span></td></tr>
+    <tr><td><b>Theorem 2.</b> A conformal margin on the strain predictor bounds the per-step violation probability.</td><td>Standard split-conformal argument; held-out check pending.</td><td><span class="pill">pending</span></td></tr>
+    <tr><td>Blending needs a smaller safety margin under actuator rate limits.</td><td>1-D rate-limited spring: blend needed margin 0.105 vs 0.090 for switching.</td><td><span class="pill no">failed, dropped</span></td></tr>
+  </tbody>
+</table></div>
+<div class="table-wrap"><table id="toyTable">
+  <thead><tr><th>Two-constraint toy (best possible progress x + y = 2.00)</th><th class="num">Violations</th><th class="num">Progress x + y</th></tr></thead>
+  <tbody></tbody>
+</table></div>
+
+<h2 id="results"><span class="n">6</span>Results on the limit-active task</h2>
+<p>Each method is trained for 1,000 episodes per seed from 150 demonstrations of a limit-aware scripted expert, then tested on the same 50 episodes per tissue (evaluation seed 777). Bars show the mean over seeds; dots show individual seeds.</p>
+<figure>
+  <div class="chart-title">Safe success by tissue, task v6</div>
+  <div class="chart-sub">% of 50 test episodes that reach the target with no violation and no tear</div>
+  <div class="legend" id="legend1"></div>
+  <svg class="chart" id="chart1" viewBox="0 0 760 330" role="img" aria-label="Grouped bar chart of safe success by tissue for three methods"></svg>
+  <details class="tv"><summary>Show as table</summary><div class="table-wrap"><table id="table1"></table></div></details>
+  <figcaption><b>Figure 2.</b> The single-policy baseline stays gentle on every tissue and leaves the extra room that tougher tissue allows unused. The blended referee with the original, soft gate (width 0.02 in strain) improves liver and tough tissue but stops short on fragile tissue, whose whole safe window is about 0.02 wide. Sharpening the gate to 0.005 more than doubles mean fragile-tissue success, but unevenly across seeds, and does not help on tough tissue.</figcaption>
+</figure>
+
+<h3>Fragile tissue: partly fixed</h3>
+<p>With the soft gate, removing the referee at test time left fragile results unchanged, so the <i>task policy itself</i> had learned to stop early. It is trained to imitate the referee's corrections, and a gate as wide as fragile tissue's safe window teaches it to brake across that whole window. We tested two fixes on one seed: a sharper gate (fragile 6% → 42%) and weaker imitation of the referee, which hurt liver tissue. On two further seeds the sharper gate gave 68% and 2% on fragile tissue. Gate width clearly matters, but the fix is not reliable yet. A gate that scales with each tissue's safe window is the next thing to try.</p>
+
+<h3>The referee is part of the deployed system</h3>
+<figure>
+  <div class="chart-title">Test episodes over the safe limit: referee on vs removed</div>
+  <div class="chart-sub">Blended referee, sharp gate; same trained policies, % of 50 episodes, mean over seeds</div>
+  <div class="legend" id="legend2"></div>
+  <svg class="chart" id="chart2" viewBox="0 0 760 250" role="img" aria-label="Bar chart of over-limit rate with and without the referee"></svg>
+  <details class="tv"><summary>Show as table</summary><div class="table-wrap"><table id="table2"></table></div></details>
+  <figcaption><b>Figure 3.</b> The task policy learns to rely on the referee. Without it, the same policy goes over the safe limit often, most of all on liver tissue, which it never saw in training. With the referee on, violations essentially vanish. We therefore present the two policies and the referee as one system, never the task policy alone.</figcaption>
+</figure>
+
+<h3>Safe while learning</h3>
+<div class="table-wrap"><table id="tearsTable"></table></div>
+<p>PEAK v2's tears all happen in its 100-episode warm-up, before its safety gate switches on. The warm-up barrier filter removes them for the blended referee. Tears are not the whole picture: after the warm-up, the blended referee goes over the safe limit during training <b>more often</b> than PEAK v2 (<span data-overtrain="blend"></span> episodes in total against <span data-overtrain="peak"></span>), though none of those episodes tore the tissue.</p>
+
+<h2><span class="n">7</span>Results on the original task</h2>
+<p>On the original task (v5), where one gentle pull suffices, all safe methods do well and the differences are small. The blended referee (soft gate) is the best-balanced method, with no test violations and two training tears in 4,000 episodes, while SAC-Lagrangian violates the limit often.</p>
+<div class="table-wrap"><table id="v5Table"></table></div>
+
+<h2><span class="n">8</span>Limitations</h2>
+<ol class="limits">
+  <li><b>Simulation only.</b> PyBullet mass-spring cloth with literature failure strains; no phantom, ex-vivo or robot experiments yet.</li>
+  <li><b>Few seeds.</b> Seeds used for the sharp-gate results: <span data-n="v6:blend:seeds"></span>; 5 seeds per method are planned, with confidence intervals.</li>
+  <li><b>Fragile tissue is still well below the scripted expert</b> (<span data-val="v6:blend:0"></span> vs 80%) and varies widely between seeds.</li>
+  <li><b>Privileged observations.</b> The policy receives simulator strain and, crucially, the tissue's failure strain. A misinformed, too-high limit is unsafe for every method that uses it, including ours. Inferring the limit online is future work.</li>
+  <li><b>The referee must stay on.</b> Without it, the trained task policy is not safe on its own.</li>
+  <li><b>The sharp gate was chosen after seeing fragile results</b> on one seed. The other seeds and all future comparisons use it unchanged.</li>
+</ol>
+
+<h2><span class="n">9</span>Reproduce</h2>
+<pre><code><span class="muted"># 1. Get the code, the base simulator and the dependencies (Python 3.10)</span>
+git clone https://github.com/Ayush010104/safe-tissue-retraction.git
+cd safe-tissue-retraction
+bash setup.sh
+
+<span class="muted"># 2. Train and test the baseline and our method (one seed each, ~75 min on 2 CPU cores)</span>
+bash scripts/run_v6.sh "peak 1" "blend 1"
+
+<span class="muted"># 3. Tables from your runs, or from the shipped results</span>
+python results/make_tables.py --root runs
+python results/make_tables.py
+
+<span class="muted"># 4. Theory checks and the task-design checks</span>
+python theory/toy.py
+python theory/check_v6.py</code></pre>
+
+<h2><span class="n">10</span>Citation</h2>
+<p>A paper is in preparation. Until then, please cite the repository and the base task:</p>
+<pre><code>@misc{safe_tissue_retraction_2026,
+  title  = {Blend, Don't Switch: Tissue-Aware Autonomous Retraction with a Blended Safety Referee},
+  author = {Patel, Ayush B.},
+  year   = {2026},
+  note   = {Code: https://github.com/Ayush010104/safe-tissue-retraction}
+}
+@inproceedings{singh2023tissueretract,
+  title     = {Autonomous Soft Tissue Retraction Using Demonstration-Guided Reinforcement Learning},
+  author    = {Singh, Amritpal and Shi, Wenqi and Wang, May D.},
+  booktitle = {MICCAI 2023 Workshop on Augmented Environments for Computer-Assisted Interventions (AE-CAI)},
+  year      = {2023},
+  note      = {arXiv:2309.00837}
+}</code></pre>
+<p class="muted sans" style="font-size:.85rem">Built on <a href="https://github.com/Amritpal-001/tissue_retract">tissue_retract</a> and <a href="https://github.com/med-air/SurRoL">SurRoL</a>, both MIT-licensed.</p>
+</main>
+<footer>Blend, Don't Switch · project page generated from <code>results/</code> by <code>docs/build_data.py</code></footer>
+
+<script src="assets/data.js"></script>
+<script>
+(function () {
+  // ---------- theme toggle ----------
+  var root = document.documentElement, KEY = 'theme';
+  try { var saved = localStorage.getItem(KEY); if (saved) root.setAttribute('data-theme', saved); } catch (e) {}
+  document.getElementById('themeToggle').addEventListener('click', function () {
+    var dark = root.getAttribute('data-theme') ? root.getAttribute('data-theme') === 'dark'
+                                               : matchMedia('(prefers-color-scheme: dark)').matches;
+    var next = dark ? 'light' : 'dark'; root.setAttribute('data-theme', next);
+    try { localStorage.setItem(KEY, next); } catch (e) {}
+  });
+
+  var R = window.RESULTS;
+  if (!R) { document.querySelector('.status').textContent = 'Results file assets/data.js is missing: run python docs/build_data.py.'; return; }
+  var TIS = ['Fragile', 'Liver (unseen)', 'Tough'];
+  var mean = function (a) { return a.reduce(function (s, x) { return s + x; }, 0) / a.length; };
+  var pct = function (x) { return Math.round(x) + '%'; };
+  var sum = function (a) { return a.reduce(function (s, x) { return s + x; }, 0); };
+  var NAME = { peak: 'PEAK v2 (baseline)', blend_soft: 'Blended referee, soft gate', blend: 'Blended referee, sharp gate (ours)',
+               sac_lag: 'SAC-Lagrangian', leash_plus: 'LEASH+ (switching referee)' };
+  var COLOR = { blend: 'var(--s1)', peak: 'var(--s2)', blend_soft: 'var(--s3)' };
+
+  // ---------- inline numbers ----------
+  document.querySelectorAll('[data-val]').forEach(function (el) {
+    var k = el.getAttribute('data-val').split(':'); el.textContent = pct(mean(R[k[0]].safe_success[k[1]][+k[2]]));
+  });
+  document.querySelectorAll('[data-tears]').forEach(function (el) {
+    var k = el.getAttribute('data-tears').split(':'); el.textContent = sum(R[k[0]].tears[k[1]]);
+  });
+  document.querySelectorAll('[data-maxover]').forEach(function (el) {
+    var k = el.getAttribute('data-maxover').split(':'); var a = k[2] === 'on' ? R.v6.over_on : R.v6.over_off;
+    el.textContent = pct(Math.max.apply(null, [].concat.apply([], a)));
+  });
+  document.querySelectorAll('[data-n]').forEach(function (el) {
+    var k = el.getAttribute('data-n').split(':'); var n = R[k[0]].safe_success[k[1]][0].length;
+    el.textContent = k[2] === 'eps' ? (n * 1000).toLocaleString('en-US') : n;
+  });
+  document.getElementById('t1err').textContent = Number(R.toy.A.max_abs_err_closed_form).toExponential(0);
+  document.getElementById('t1pert').textContent = (200 - parseInt(R.toy.A.perturbations_not_better)) + ' of 200';
+
+  // ---------- tooltip ----------
+  var tip = document.getElementById('tip');
+  function showTip(e, html) { tip.innerHTML = html; tip.style.opacity = 1; moveTip(e); }
+  function moveTip(e) { var x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8); tip.style.left = x + 'px'; tip.style.top = (e.clientY + 14) + 'px'; }
+  function hideTip() { tip.style.opacity = 0; }
+
+  // ---------- grouped bar chart ----------
+  var NS = 'http://www.w3.org/2000/svg';
+  function el(tag, attrs, parent) { var n = document.createElementNS(NS, tag); for (var a in attrs) n.setAttribute(a, attrs[a]); if (parent) parent.appendChild(n); return n; }
+  function legend(id, items) {
+    document.getElementById(id).innerHTML = items.map(function (it) {
+      return '<span><i class="' + (it.cls || '') + '" style="' + (it.color ? 'background:' + it.color : '') + '"></i>' + it.label + '</span>'; }).join('');
+  }
+  function bars(svgId, series, opts) {
+    var svg = document.getElementById(svgId), W = 760, H = +svg.getAttribute('viewBox').split(' ')[3];
+    var m = { l: 44, r: 10, t: 22, b: 40 }, iw = W - m.l - m.r, ih = H - m.t - m.b, ymax = opts.ymax || 100;
+    var y = function (v) { return m.t + ih - v / ymax * ih; };
+    [0, 25, 50, 75, 100].filter(function (v) { return v <= ymax; }).forEach(function (v) {
+      el('line', { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), class: v ? 'grid' : 'axis' }, svg);
+      el('text', { x: m.l - 8, y: y(v) + 4, 'text-anchor': 'end', 'font-size': 12 }, svg).textContent = v + '%';
+    });
+    var gw = iw / 3, ns = series.length, bw = Math.min(56, (gw - 40) / ns), gap = 2;
+    var refG = el('g', {}, svg);
+    TIS.forEach(function (t, ti) {
+      var gx = m.l + gw * ti + (gw - (bw * ns + gap * (ns - 1))) / 2;
+      el('text', { x: m.l + gw * ti + gw / 2, y: H - 14, 'text-anchor': 'middle', 'font-size': 13, style: 'fill:var(--text)' }, svg).textContent = t;
+      series.forEach(function (s, si) {
+        var vals = s.data[ti], mv = mean(vals), x = gx + si * (bw + gap), h = ih * mv / ymax, r = Math.min(4, h);
+        var g = el('g', {}, svg);
+        el('path', { class: 'bar', fill: s.color, d: 'M' + x + ',' + y(0) + 'V' + (y(mv) + r) + 'q0,-' + r + ' ' + r + ',-' + r + 'H' + (x + bw - r) + 'q' + r + ',0 ' + r + ',' + r + 'V' + y(0) + 'Z' }, g);
+        vals.forEach(function (v, k) {
+          el('circle', { cx: x + bw / 2 + (vals.length > 1 ? (k - (vals.length - 1) / 2) * Math.min(8, bw / (vals.length + 1)) : 0), cy: y(v), r: 3.2,
+                         fill: 'var(--surface)', stroke: 'var(--text-2)', 'stroke-width': 1.5 }, g);
+        });
+        el('text', { x: x + bw / 2, y: y(Math.max(mv, Math.max.apply(null, vals))) - 7, 'text-anchor': 'middle', 'font-size': 12, class: 'val' }, g).textContent = pct(mv);
+        var hit = el('rect', { x: x - 1, y: m.t, width: bw + 2, height: ih, class: 'hit' }, g);
+        var html = '<b>' + s.label + '</b><br>' + t + ': ' + pct(mv) + (vals.length > 1 ? ' mean<br>seeds: ' + vals.map(pct).join(', ') : '');
+        hit.addEventListener('mousemove', function (e) { showTip(e, html); }); hit.addEventListener('mouseleave', hideTip);
+        hit.addEventListener('touchstart', function (e) { showTip(e.touches[0], html); }, { passive: true });
+      });
+      if (opts.ref) {
+        var rv = opts.ref.data[ti], x0 = gx - 6, x1 = gx + ns * (bw + gap) + 4;
+        el('line', { x1: x0, x2: x1, y1: y(rv), y2: y(rv), stroke: 'var(--ref)', 'stroke-width': 2, 'stroke-dasharray': '5 4' }, refG);
+      }
+    });
+  }
+  function htmlTable(id, head, rows, oursIdx) {
+    document.getElementById(id).innerHTML = '<thead><tr>' + head.map(function (h, i) { return '<th' + (i ? ' class="num"' : '') + '>' + h + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      rows.map(function (r, i) { return '<tr' + (i === oursIdx ? ' class="ours"' : '') + '>' + r.map(function (c, j) { return '<td' + (j ? ' class="num"' : '') + '>' + c + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody>';
+  }
+  var cell = function (vals) { return pct(mean(vals)) + (vals.length > 1 ? ' <span class="muted">(' + vals.map(Math.round).join(', ') + ')</span>' : ''); };
+
+  // Figure 2
+  var order = ['peak', 'blend_soft', 'blend'].filter(function (k) { return R.v6.safe_success[k]; });
+  var S1 = order.map(function (k) { return { label: NAME[k], color: COLOR[k], data: R.v6.safe_success[k] }; });
+  legend('legend1', S1.map(function (s) { return { label: s.label + ' · ' + s.data[0].length + ' seed' + (s.data[0].length > 1 ? 's' : ''), color: s.color }; })
+    .concat([{ label: 'scripted limit-aware expert', cls: 'tick' }, { label: 'one seed', cls: 'dot' }]));
+  bars('chart1', S1, { ref: { data: R.v6.expert } });
+  htmlTable('table1', ['Method', 'Seeds'].concat(TIS), S1.map(function (s) { return [s.label, s.data[0].length].concat(s.data.map(cell)); })
+    .concat([['Scripted limit-aware expert', '–'].concat(R.v6.expert.map(pct))]), order.indexOf('blend'));
+
+  // Figure 3
+  var S2 = [{ label: 'Referee on (deployed system)', color: 'var(--s1)', data: R.v6.over_on },
+            { label: 'Referee removed (ablation)', color: 'var(--s2)', data: R.v6.over_off }];
+  legend('legend2', S2.map(function (s) { return { label: s.label, color: s.color }; }).concat([{ label: 'one seed', cls: 'dot' }]));
+  bars('chart2', S2, {});
+  htmlTable('table2', ['Over-limit episodes', 'Seeds'].concat(TIS), S2.map(function (s) { return [s.label, s.data[0].length].concat(s.data.map(cell)); })
+    .concat([['Safe success with referee removed', R.v6.off_success[0].length].concat(R.v6.off_success.map(cell))]));
+
+  // Training tears
+  var tr = ['peak', 'blend_soft', 'blend'].filter(function (k) { return R.v6.tears[k]; });
+  htmlTable('tearsTable', ['Method (task v6)', 'Runs', 'Tissue tears in training, per run', 'Total tears', 'Over safe limit after warm-up, episodes per run'],
+    tr.map(function (k) { var a = R.v6.tears[k]; return [NAME[k], a.length, a.join(', '), sum(a), R.v6.over_train[k].join(', ')]; }), tr.indexOf('blend'));
+  document.querySelectorAll('[data-overtrain]').forEach(function (el) { el.textContent = sum(R.v6.over_train[el.getAttribute('data-overtrain')]); });
+
+  // v5 table
+  var v5 = ['sac_lag', 'peak', 'leash_plus', 'blend'];
+  htmlTable('v5Table', ['Method (task v5)', 'Seeds'].concat(TIS).concat(['Training tears']),
+    v5.map(function (k) { var d = R.v5.safe_success[k]; return [k === 'blend' ? 'Blended referee, soft gate (ours)' : NAME[k], d[0].length].concat(d.map(cell)).concat([R.v5.tears[k].join(', ')]); }), 3);
+
+  // scripted table
+  var sc = R.v6.scripted, rowsS = [['gentle-blind', 'Gentle, tissue-blind'], ['target-blind', 'Target-chasing, ignores the limit'], ['limit-aware', 'Limit-aware']];
+  document.querySelector('#scriptedTable tbody').innerHTML = rowsS.map(function (r, i) {
+    return '<tr' + (i === 2 ? ' class="ours"' : '') + '><td>' + r[1] + '</td>' + ['0.3', '0.47', '0.63'].map(function (f) {
+      var v = sc[f + '/' + r[0]]; return '<td class="num">' + pct(v.safe_success) + ' <span class="muted">/ ' + pct(v.over) + '</span></td>'; }).join('') + '</tr>'; }).join('');
+
+  // toy table
+  var toyNames = { 'task only': 'Task policy only', 'switch to own safety': 'Switch to that constraint\'s safety policy', 'line-search to own safety': 'Line search toward it',
+                   'switch to combined safety': 'Switch to a combined safety policy', 'blend (ours)': 'Blend (ours)' };
+  document.querySelector('#toyTable tbody').innerHTML = Object.keys(R.toy.B).map(function (k) {
+    var v = R.toy.B[k]; return '<tr' + (k === 'blend (ours)' ? ' class="ours"' : '') + '><td>' + (toyNames[k] || k) + '</td><td class="num">' + v.violation_pct.toFixed(1) + '%</td><td class="num">' + v.mean_final_x_plus_y.toFixed(2) + '</td></tr>'; }).join('');
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+# Versions used for the reported results (Python 3.10). SurRoL itself is installed by setup.sh.
+gym==0.15.6
+pybullet==3.2.5
+torch>=2.0
+numpy>=1.24
+scipy>=1.10
+matplotlib>=3.7

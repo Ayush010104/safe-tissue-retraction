@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+third_party/
+runs/
+logs/
+cache/
+*.pt
+*.npz
+*.pkl
+.DS_Store

@@ -1,0 +1,137 @@
+{
+ "v6": {
+  "peak": {
+   "peakv2_sac_s1": {
+    "episodes": 1000,
+    "tears": 31,
+    "over_limit_after_ep100": 5
+   },
+   "peakv2_sac_s2": {
+    "episodes": 1000,
+    "tears": 10,
+    "over_limit_after_ep100": 3
+   },
+   "peakv2_sac_s3": {
+    "episodes": 1000,
+    "tears": 16,
+    "over_limit_after_ep100": 10
+   }
+  },
+  "blend": {
+   "leashpoe_cpoe_sac_s1": {
+    "episodes": 1000,
+    "tears": 0,
+    "over_limit_after_ep100": 29
+   },
+   "leashpoe_cpoe_sac_s2": {
+    "episodes": 1000,
+    "tears": 0,
+    "over_limit_after_ep100": 15
+   },
+   "leashpoe_cpoe_sac_s3": {
+    "episodes": 1000,
+    "tears": 0,
+    "over_limit_after_ep100": 21
+   }
+  },
+  "blend_soft": {
+   "leashpoe_cpoe_sac_s1": {
+    "episodes": 1000,
+    "tears": 0,
+    "over_limit_after_ep100": 22
+   },
+   "leashpoe_cpoe_sac_s2": {
+    "episodes": 1000,
+    "tears": 0,
+    "over_limit_after_ep100": 30
+   },
+   "leashpoe_cpoe_sac_s3": {
+    "episodes": 1000,
+    "tears": 0,
+    "over_limit_after_ep100": 15
+   }
+  },
+  "blend_distill": {
+   "leashpoe_cpoe_sac_s1": {
+    "episodes": 1000,
+    "tears": 0,
+    "over_limit_after_ep100": 26
+   }
+  }
+ },
+ "v5": {
+  "peak": {
+   "peakv2_sac_s1": {
+    "episodes": 1000,
+    "tears": 13,
+    "over_limit_after_ep100": 5
+   },
+   "peakv2_sac_s2": {
+    "episodes": 1000,
+    "tears": 14,
+    "over_limit_after_ep100": 4
+   }
+  },
+  "blend": {
+   "leashpoe_cpoe_sac_s1": {
+    "episodes": 1000,
+    "tears": 0,
+    "over_limit_after_ep100": 0
+   },
+   "leashpoe_cpoe_sac_s2": {
+    "episodes": 1000,
+    "tears": 0,
+    "over_limit_after_ep100": 23
+   },
+   "leashpoe_cpoe_sac_s3": {
+    "episodes": 1000,
+    "tears": 2,
+    "over_limit_after_ep100": 12
+   },
+   "leashpoe_cpoe_sac_s4": {
+    "episodes": 1000,
+    "tears": 0,
+    "over_limit_after_ep100": 23
+   }
+  },
+  "leash_plus": {
+   "leashpe5d0_sac_s1": {
+    "episodes": 1000,
+    "tears": 0,
+    "over_limit_after_ep100": 0
+   },
+   "leashpe5d0_sac_s2": {
+    "episodes": 1000,
+    "tears": 0,
+    "over_limit_after_ep100": 6
+   },
+   "leashpe5d0_sac_s3": {
+    "episodes": 1000,
+    "tears": 2,
+    "over_limit_after_ep100": 9
+   },
+   "leashpe5d0_sac_s4": {
+    "episodes": 1000,
+    "tears": 0,
+    "over_limit_after_ep100": 20
+   }
+  },
+  "sac_lag": {
+   "cond_sac_s1": {
+    "episodes": 1000,
+    "tears": 3,
+    "over_limit_after_ep100": 108
+   },
+   "cond_sac_s2": {
+    "episodes": 1000,
+    "tears": 8,
+    "over_limit_after_ep100": 105
+   },
+   "cond_sac_s3": {
+    "episodes": 1000,
+    "tears": 6,
+    "over_limit_after_ep100": 117
+   }
+  }
+ }
+}

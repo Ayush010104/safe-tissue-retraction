@@ -1,0 +1,146 @@
+{
+ "A": {
+  "max_abs_err_closed_form": 2.3212350930279513e-08,
+  "perturbations_not_better": "200/200"
+ },
+ "B": {
+  "task only": {
+   "violation_pct": 100.0,
+   "mean_final_x_plus_y": 6.4613416824315575
+  },
+  "switch to own safety": {
+   "violation_pct": 36.4,
+   "mean_final_x_plus_y": 1.905028427177921
+  },
+  "line-search to own safety": {
+   "violation_pct": 98.8,
+   "mean_final_x_plus_y": 1.9759088109240606
+  },
+  "switch to combined safety": {
+   "violation_pct": 0.0,
+   "mean_final_x_plus_y": 1.667723391411716
+  },
+  "blend (ours)": {
+   "violation_pct": 0.0,
+   "mean_final_x_plus_y": 1.999750027241661
+  }
+ },
+ "C": {
+  "tuned": {
+   "memoryless/switch": {
+    "margin": 0.105,
+    "temp": 0.05,
+    "final_strain": 1.0
+   },
+   "memoryless/line": {
+    "margin": 0.105,
+    "temp": 0.05,
+    "final_strain": 1.0
+   },
+   "memoryless/blend": {
+    "margin": 0.09,
+    "temp": 0.01,
+    "final_strain": 1.0
+   },
+   "knows velocity/switch": {
+    "margin": 0.0,
+    "temp": 0.05,
+    "final_strain": 0.9
+   },
+   "knows velocity/line": {
+    "margin": 0.0,
+    "temp": 0.05,
+    "final_strain": 0.98
+   },
+   "knows velocity/blend": {
+    "margin": 0.0,
+    "temp": 0.1,
+    "final_strain": 0.9991
+   }
+  },
+  "robustness_to_rate_limit": {
+   "switch": {
+    "1.0": {
+     "peak": 1.3,
+     "final": 1.3,
+     "violates": true
+    },
+    "1.5": {
+     "peak": 1.1,
+     "final": 1.1,
+     "violates": true
+    },
+    "2.0": {
+     "peak": 1.0,
+     "final": 1.0,
+     "violates": false
+    },
+    "3.0": {
+     "peak": 1.0,
+     "final": 1.0,
+     "violates": false
+    },
+    "5.0": {
+     "peak": 0.9,
+     "final": 0.9,
+     "violates": false
+    }
+   },
+   "line": {
+    "1.0": {
+     "peak": 1.3,
+     "final": 1.3,
+     "violates": true
+    },
+    "1.5": {
+     "peak": 1.1,
+     "final": 1.1,
+     "violates": true
+    },
+    "2.0": {
+     "peak": 1.0,
+     "final": 1.0,
+     "violates": false
+    },
+    "3.0": {
+     "peak": 1.0,
+     "final": 1.0,
+     "violates": false
+    },
+    "5.0": {
+     "peak": 0.9,
+     "final": 0.9,
+     "violates": false
+    }
+   },
+   "blend": {
+    "1.0": {
+     "peak": 1.298,
+     "final": 1.298,
+     "violates": true
+    },
+    "1.5": {
+     "peak": 1.1,
+     "final": 1.1,
+     "violates": true
+    },
+    "2.0": {
+     "peak": 1.0,
+     "final": 1.0,
+     "violates": false
+    },
+    "3.0": {
+     "peak": 0.981,
+     "final": 0.981,
+     "violates": false
+    },
+    "5.0": {
+     "peak": 0.901,
+     "final": 0.901,
+     "violates": false
+    }
+   }
+  },
+  "braking_distance": 0.25
+ }
+}
